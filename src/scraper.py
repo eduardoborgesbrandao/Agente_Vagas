@@ -12,6 +12,7 @@ aparece no resumo e no alerta do Telegram, em vez de virar "0 vagas" em silênci
 import html
 import json
 import re
+import time
 from datetime import datetime, timezone, timedelta
 from urllib.parse import quote
 
@@ -105,12 +106,18 @@ def _vaga(id_, titulo, empresa, url, descricao, local=""):
     }
 
 
-def _get(url, **kwargs):
+def _get(url, tentativas=3, espera=5, **kwargs):
+    """GET com nova tentativa para limite de requisições (429) e erros 5xx."""
     headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     headers.update(kwargs.pop("headers", {}))
-    resposta = requests.get(url, headers=headers, timeout=TIMEOUT, **kwargs)
-    resposta.raise_for_status()
-    return resposta
+    for tentativa in range(1, tentativas + 1):
+        resposta = requests.get(url, headers=headers, timeout=TIMEOUT, **kwargs)
+        temporario = resposta.status_code == 429 or resposta.status_code >= 500
+        if temporario and tentativa < tentativas:
+            time.sleep(espera * tentativa)
+            continue
+        resposta.raise_for_status()
+        return resposta
 
 
 # ─────────────────────────────────────────

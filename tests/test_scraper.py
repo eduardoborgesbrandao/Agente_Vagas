@@ -154,3 +154,14 @@ def test_buscar_vagas_registra_status_de_cada_fonte():
     assert status["Boa"] == {"ok": True, "vagas": 1, "erro": ""}
     assert status["Ruim"]["ok"] is False
     assert status["Ruim"]["erro"] == "HTTP 404"
+
+
+def test_get_tenta_de_novo_no_429(monkeypatch):
+    respostas = []
+    for codigo in (429, 200):
+        r = requests.Response()
+        r.status_code = codigo
+        respostas.append(r)
+    monkeypatch.setattr(scraper.requests, "get", lambda *a, **k: respostas.pop(0))
+    monkeypatch.setattr(scraper.time, "sleep", lambda s: None)
+    assert scraper._get("https://x").status_code == 200
