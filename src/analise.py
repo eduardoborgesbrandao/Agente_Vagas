@@ -1,7 +1,7 @@
 import json
 from google import genai
 from google.genai import types
-from config.configuracoes import GEMINI_API_KEY, MODELO_GEMINI
+from config.configuracoes import gemini_api_key, MODELO_GEMINI
 
 SYSTEM_PROMPT = """
 Você é um recrutador técnico sênior e um sistema automatizado de triagem.
@@ -12,7 +12,7 @@ REGRAS ABSOLUTAS DE ELIMINAÇÃO (SCORE ABAIXO DE 50):
 - Se a vaga for estritamente administrativa (RH, Financeiro, Auxiliar de Escritório) e não envolver tecnologia.
 - Se a vaga exigir graduação exclusiva em cursos fora de Sistemas de Informação, Ciência da Computação ou outros cursos relacionados a tecnologia.
 - Se for vaga de suporte Nível 1 puramente focado em atendimento telefônico.
-- Se a vaga for exclusiva para mulheres ou pretos e pardos ou pcd ou LGBT+
+- Se a vaga for exclusiva para um grupo específico (programa afirmativo) e o currículo não indicar que o candidato faz parte desse grupo.
 
 REGRAS DE FORMATAÇÃO:
 - Retorne SOMENTE o objeto JSON, sem nenhum texto antes ou depois
@@ -44,7 +44,7 @@ def _validar_resultado(dados: dict) -> dict:
     }
 
 def analisar_vaga(titulo: str, descricao_vaga: str, curriculo_usuario: str) -> dict:
-    client = genai.Client(api_key=GEMINI_API_KEY)
+    client = genai.Client(api_key=gemini_api_key())
 
     prompt_usuario = (
         f"VAGA: {titulo}\n\n"

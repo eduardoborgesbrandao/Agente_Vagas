@@ -1,0 +1,20 @@
+Descreva aqui o seu perfil em texto livre. O Gemini usa este texto para dar a nota de cada vaga.
+Na execução pelo GitHub Actions, o conteúdo vem do secret PERFIL_TXT (este arquivo é só um modelo).
+
+Formação:
+- Curso, instituição, período e ano de início.
+
+Objetivo:
+- Tipo de vaga (estágio, júnior), áreas de interesse e o que não serve.
+
+Localização e modelo de trabalho:
+- Cidade, se aceita híbrido/presencial e restrições de horário.
+
+Habilidades técnicas:
+- Linguagens, frameworks, bancos de dados, nuvem, ferramentas.
+
+Experiência e projetos:
+- Estágios, projetos pessoais e acadêmicos, com uma linha cada.
+
+Idiomas:
+- Idioma e nível.
