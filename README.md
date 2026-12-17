@@ -1,57 +1,86 @@
- Job Hunter Agent
- is an automated AI-powered job monitoring agent that scrapes job listings daily, scores them against your profile using Google Gemini, and delivers only the best matches directly to your Telegram — so you never miss a relevant opportunity.
- - The Problem: 
-   Searching for internships and junior positions manually is time-consuming and inconsistent. Job boards surface hundreds of irrelevant listings, and good opportunities disappear within hours. Most candidates  either check too infrequently and miss openings, or waste time reviewing jobs that don't fit their profile.
- - The Solution:
-    A fully automated agent that runs every night, filters every new job against your profile using AI, and sends you a curated shortlist with fit scores and reasoning — before you even wake up.
- - How It Works:
-      - Gupy API (job board)
-        ↓
-   Filter: posted in last 30h
-        ↓
-   Deduplicate (SQLite)
-        ↓
-   Gemini AI scores each job (0–100)
-   against your profile + preferences
-        ↓
-   Jobs above threshold → queue
-        ↓
-   Telegram notification with:
-   • Job title & company
-   • Match score
-   • Tech core flag (is it a tech company?)
-   • AI reasoning for the score
-   • Direct application link
+# Job Hunter Agent
 
- - Key Features:
-    - AI-Powered Scoring — Google Gemini 2.5 Flash evaluates each job against your skills, location preferences, and career goals. Returns a structured JSON score with explanation.
-    - Intelligent Deduplication — SQLite database tracks every job ever seen. No duplicate alerts across multiple runs.
-    - Priority Queue — Jobs are ranked by tech-core companies first, then by match score. You see the best opportunities first.
-    - Daily Rate Limiting — Configurable cap on daily notifications (default: 7) to prevent alert fatigue.
-    - Fully Automated CI/CD — GitHub Actions runs the agent every night at 01:00 UTC with zero manual intervention. Also supports manual trigger via workflow_dispatch.
-    - Graceful Error Handling — Retry logic on Gemini API calls, fallback modes for missing credentials, structured execution summary logs.
+![Testes](https://github.com/eduardoborgesbrandao/Agente_Vagas/actions/workflows/testes.yml/badge.svg)
 
- - Tech Stack:
-      - Python 3.11AI
-      - Google Gemini 2.5 Flash (via google-genai)
-      - Gupy Public API
-      - SQLite
-      - Telegram Bot API
-      - GitHub Actions
-      - .env + GitHub Secrets
-      - HTTP requests
+An automated agent that collects internship and junior job listings every night, scores each one against my profile with Google Gemini, and sends only the best matches to Telegram.
 
+## The problem
 
-AI Scoring Logic
- The Gemini model acts as a senior technical recruiter. For each job, it receives:
- Job title and full description
- Candidate profile (education, stack, career goals, location preferences)
- It returns a structured JSON with three fields:
- 
- json{
-  "match_score": 82,
-  "tech_core": true,
-  "motivo": "Strong alignment with Flutter and Python stack."
-}
+Searching for internships by hand is slow and inconsistent. Job boards show hundreds of irrelevant listings, and good openings close within days. Checking rarely means missing them; checking often means wasting hours on jobs that don't fit.
 
- Hard elimination rules are encoded in the system prompt — administrative roles, wrong field requirements, or location mismatches automatically score below 50 regardless of other factors.
+## How it works
+
+```mermaid
+flowchart LR
+    A[Sources<br/>Gupy · Greenhouse · Amazon<br/>Microsoft · Mercado Livre] --> B[Normalize<br/>+ last-30h filter]
+    B --> C{Seen before?<br/>SQLite}
+    C -- yes --> X[skip]
+    C -- no --> D[Gemini scores 0–100<br/>JSON output]
+    D -- score ≥ 75 --> E[Priority queue<br/>tech companies first]
+    D -- score < 75 --> R[rejected]
+    E --> F[Telegram<br/>max 7 per day]
+    A -. source failed .-> G[Telegram alert<br/>+ red run in Actions]
+```
+
+1. **Collect.** Each source has its own fetcher and a pure parser that turns the response into a standard job record. Gupy, Greenhouse (11 companies), Amazon, Microsoft and Mercado Livre.
+2. **Deduplicate.** Every job ever seen is stored in SQLite, so the same opening never triggers two alerts. The database is carried between runs with the GitHub Actions cache.
+3. **Score.** Gemini acts as a technical recruiter: it reads the job and my profile and returns `{"match_score", "tech_core", "motivo"}`. Hard rules in the system prompt (non-tech roles, wrong degree, wrong location) force a low score.
+4. **Notify.** Jobs above the threshold go to a queue ordered by tech-first, then score, and up to 7 per day are sent to Telegram.
+
+## Failing loudly
+
+An earlier version caught every error and returned an empty list, so when Gupy changed its API the agent kept running "successfully" while silently returning zero Gupy jobs. Now:
+
+- each source reports its own status (`OK`, `HTTP 404`, `timeout`...);
+- any broken source triggers a Telegram alert naming it;
+- the Actions run turns red when every source fails or every Gemini call fails;
+- a missing profile stops the run instead of scoring jobs blind.
+
+## Sources
+
+| Source | How it's read |
+|---|---|
+| Gupy | Job search page of `portal.gupy.io` (the results come embedded as JSON in `__NEXT_DATA__`) |
+| Greenhouse | Public Job Board API, one request per company |
+| Amazon | `amazon.jobs` search JSON |
+| Microsoft, Mercado Livre | Career sites' search JSON (`positions` list) |
+
+Only public, unauthenticated pages are read, once a day.
+
+## Running it
+
+**On GitHub Actions** (how it runs for me): it runs every night at 01:00 UTC and can be started manually from the Actions tab. Configure in *Settings → Secrets and variables → Actions*:
+
+| Secret | What it is |
+|---|---|
+| `GEMINI_API_KEY` | Google AI Studio key |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Bot that sends the messages (without them, messages are printed instead) |
+| `PERFIL_TXT` | Your profile in free text (see `perfil.example.txt`) |
+
+Optional variable `GEMINI_MODEL` overrides the default model (`gemini-2.5-flash`).
+
+**Locally:**
+
+```bash
+pip install -r requirements-dev.txt
+cp perfil.example.txt perfil.txt    # then describe yourself
+echo "GEMINI_API_KEY=..." > .env
+python main.py
+python -m pytest -q                 # tests run without network or keys
+```
+
+## Project structure
+
+```
+main.py               orchestration: profile → collect → score → notify
+config/               thresholds, model, profile path
+src/scraper.py        one fetcher + one pure parser per source
+src/analise.py        Gemini call, JSON cleaning and validation
+src/database.py       SQLite: dedup, queue, daily limit
+src/notificador.py    Telegram messages and alerts (HTML-escaped)
+tests/                pytest suite, runs on every push and pull request
+```
+
+## Tech stack
+
+Python 3.11 · Google Gemini (`google-genai`) · SQLite · Telegram Bot API · GitHub Actions (schedule, cache, CI) · pytest

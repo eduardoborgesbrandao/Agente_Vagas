@@ -2,7 +2,7 @@ name: Agente de Vagas
 
 on:
   schedule:
-    - cron: '0 1 * * *'
+    - cron: '0 1 * * *'   # todo dia às 22h (horário de Brasília)
   workflow_dispatch:
     inputs:
       motivo:
@@ -10,16 +10,20 @@ on:
         required: false
         default: "Teste manual"
 
+permissions:
+  contents: read
+  actions: write   # usado só no passo que mantém o agendamento ativo
+
 jobs:
   run-agent:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout do repositório
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configurar Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: "pip"
@@ -27,37 +31,44 @@ jobs:
       - name: Instalar dependências
         run: pip install -r requirements.txt
 
-      # ──' CORREÇÃO DO BUG DE PERSISTÊNCIA ──────────────────────────────
-      # Baixa o banco de dados da execução anterior (se existir)
-      # sem isso, vaga_existe() nunca encontra nada entre execuções
-      # e a deduplicação não funciona
+      # Banco de deduplicação: restaura o da execução anterior.
+      # Sem isso, vaga_existe() nunca encontraria nada entre execuções.
       - name: Restaurar banco de dados
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/jobs.db
           key: jobs-db-${{ github.run_number }}
           restore-keys: |
             jobs-db-
-      # ─────────────────────────────────────────────────────────────────
 
-      - name: Criar pasta data se não existir
-        run: mkdir -p data
+      - name: Criar perfil a partir do secret
+        env:
+          PERFIL_TXT: ${{ secrets.PERFIL_TXT }}
+        run: printf '%s' "$PERFIL_TXT" > perfil.txt
 
       - name: Executar o agente
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}   # opcional; vazio usa o padrão do código
         run: |
-          pip install google-genai requests python-dotenv
           mkdir -p data
           python main.py
 
-      # Salva o banco atualizado para a próxima execução
+      # O GitHub desativa agendamentos de repositórios públicos após 60 dias
+      # sem commits. Reativar o próprio workflow pela API reinicia essa contagem.
+      - name: Manter o agendamento ativo
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/run_agente.yml/enable"
+
       - name: Salvar banco de dados como artefato
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: jobs-database-${{ github.run_number }}
           path: data/jobs.db
-          retention-days: 30
+          retention-days: 7
+          if-no-files-found: ignore
