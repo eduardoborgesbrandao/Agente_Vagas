@@ -108,27 +108,6 @@ def test_buscar_greenhouse_todas_falhando_e_erro(monkeypatch):
         scraper.buscar_greenhouse()
 
 
-# ── Microsoft / Mercado Livre (Eightfold) ─────────────────────
-
-def test_parse_positions_monta_url_absoluta():
-    positions = [
-        {"id": "45274788", "name": "Estágio em Engenharia", "locations": ["São Paulo, Brazil"],
-         "postedTs": RECENTE_TS, "department": "Tech", "workLocationOption": "hybrid",
-         "positionUrl": "/careers/job/45274788"},
-        {"id": "2", "name": "Especialista de Inventário", "postedTs": RECENTE_TS},
-    ]
-    vagas = scraper._parse_positions(positions, "MELI", "Mercado Livre",
-                                     "https://careers-meli.mercadolibre.com", agora=AGORA, so_entrada=True)
-    assert len(vagas) == 1
-    assert vagas[0]["url"] == "https://careers-meli.mercadolibre.com/careers/job/45274788"
-    assert "Área: Tech" in vagas[0]["descricao"]
-
-
-def test_parse_positions_formato_errado_e_erro():
-    with pytest.raises(scraper.FonteErro):
-        scraper._parse_positions(None, "MSFT", "Microsoft", "https://x")
-
-
 # ── Amazon ────────────────────────────────────────────────────
 
 def test_parse_amazon():

@@ -6,11 +6,12 @@ from src.database import (
     marcar_enviada, contar_enviadas_hoje, resumo_banco
 )
 from src.scraper import buscar_vagas
-from src.analise import analisar_vaga
+from src.analise import analisar_vaga, CotaDiariaEsgotada
 from src.notificador import enviar_mensagem_telegram, enviar_alerta_fontes, enviar_alerta
 
 def processar_vagas(vagas: list, curriculo: str) -> dict:
-    novas = duplicatas = aprovadas = reprovadas = erros_analise = 0
+    novas = duplicatas = aprovadas = reprovadas = erros_analise = adiadas = 0
+    cota_esgotada = False
 
     for vaga in vagas:
         vaga_id = vaga["id"]
@@ -20,7 +21,12 @@ def processar_vagas(vagas: list, curriculo: str) -> dict:
             continue
 
         novas += 1
-        
+
+        # Vagas não analisadas não vão para o banco, então voltam na próxima execução.
+        if cota_esgotada:
+            adiadas += 1
+            continue
+
         try:
             analise = analisar_vaga(
                 titulo=vaga["titulo"],
@@ -45,13 +51,17 @@ def processar_vagas(vagas: list, curriculo: str) -> dict:
                 motivo=motivo, status=status
             )
 
+        except CotaDiariaEsgotada as e:
+            cota_esgotada = True
+            adiadas += 1
+            print(f"[main] {e}. As vagas restantes ficam para a próxima execução.")
         except Exception as e:
             erros_analise += 1
             print(f"[main] Erro de análise ({vaga['titulo']}): {e}")
 
     return {
         "novas": novas, "duplicatas": duplicatas, "aprovadas": aprovadas,
-        "reprovadas": reprovadas, "erros_analise": erros_analise
+        "reprovadas": reprovadas, "erros_analise": erros_analise, "adiadas": adiadas
     }
 
 def enviar_fila() -> dict:
@@ -112,7 +122,7 @@ def main():
     print("\n--- RESUMO DA EXECUÇÃO ---")
     print(f"Vagas Encontradas: {len(vagas)}")
     print(f"Novas: {resumo_processamento['novas']} | Duplicatas: {resumo_processamento['duplicatas']}")
-    print(f"Aprovadas: {resumo_processamento['aprovadas']} | Reprovadas: {resumo_processamento['reprovadas']} | Erros de análise: {resumo_processamento['erros_analise']}")
+    print(f"Aprovadas: {resumo_processamento['aprovadas']} | Reprovadas: {resumo_processamento['reprovadas']} | Erros de análise: {resumo_processamento['erros_analise']} | Adiadas (cota): {resumo_processamento['adiadas']}")
     print("Fontes: " + " | ".join(
         f"{nome} {'OK' if info['ok'] else 'ERRO'} ({info['vagas'] if info['ok'] else info['erro']})"
         for nome, info in status_fontes.items()))
@@ -123,6 +133,11 @@ def main():
     # Execução vermelha no Actions quando nada funcionou, para o problema não passar batido
     if status_fontes and not any(info["ok"] for info in status_fontes.values()):
         return 1
+    if resumo_processamento["adiadas"]:
+        enviar_alerta(
+            f"A cota diária do Gemini acabou; {resumo_processamento['adiadas']} vaga(s) "
+            "ficam para a próxima execução."
+        )
     if resumo_processamento["novas"] and resumo_processamento["erros_analise"] == resumo_processamento["novas"]:
         enviar_alerta("Todas as análises do Gemini falharam nesta execução. Verifique a chave e o modelo.")
         return 1
