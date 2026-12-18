@@ -250,60 +250,6 @@ def buscar_amazon() -> list:
 
 
 # ─────────────────────────────────────────
-# MICROSOFT e MERCADO LIVRE
-# Os dois sites de carreira usam a mesma plataforma (Eightfold) e devolvem
-# uma lista 'positions'. A lista traz só o resumo da vaga (sem descrição).
-# ─────────────────────────────────────────
-
-MICROSOFT_URL = (
-    "https://apply.careers.microsoft.com/api/pcsx/search?domain=microsoft.com&query="
-    "&location=S%C3%A3o+Paulo%2C+State+of+S%C3%A3o+Paulo%2C+Brazil&start=0&sort_by=distance"
-    "&filter_include_remote=1&filter_seniority=Intern&filter_seniority=Entry"
-)
-MERCADOLIVRE_URL = (
-    "https://careers-meli.mercadolibre.com/api/positions"
-    "?start=0&num=50&query=Est%C3%A1gio&location=SP%2C+Brazil&sort_by=timestamp"
-)
-
-
-def _parse_positions(positions, prefixo, empresa, base_url, agora=None, so_entrada=False) -> list:
-    if not isinstance(positions, list):
-        raise FonteErro(f"{empresa}: resposta sem lista 'positions'")
-    vagas = []
-    for job in positions:
-        vaga_id, titulo = job.get("id"), job.get("name", "")
-        if not vaga_id or not titulo:
-            continue
-        if so_entrada and not _e_vaga_entrada(titulo):
-            continue
-        if not _publicada_recentemente(job.get("postedTs"), agora):
-            continue
-        locais = job.get("locations") or []
-        local = "; ".join(locais) if isinstance(locais, list) else str(locais)
-        if job.get("workLocationOption"):
-            local = f"{local} ({job['workLocationOption']})"
-        caminho = job.get("positionUrl") or ""
-        url = caminho if caminho.startswith("http") else f"{base_url}{caminho}"
-        resumo = f"Vaga {titulo} na {empresa}. Área: {job.get('department') or 'não informada'}."
-        vagas.append(_vaga(f"{prefixo}_{vaga_id}", titulo, empresa, url, resumo, local))
-    return vagas
-
-
-def buscar_microsoft() -> list:
-    dados = _get(MICROSOFT_URL).json()
-    positions = (dados.get("data") or {}).get("positions")
-    return _parse_positions(positions, "MSFT", "Microsoft", "https://apply.careers.microsoft.com")
-
-
-def buscar_mercadolivre() -> list:
-    dados = _get(MERCADOLIVRE_URL).json()
-    return _parse_positions(
-        dados.get("positions"), "MELI", "Mercado Livre",
-        "https://careers-meli.mercadolibre.com", so_entrada=True,
-    )
-
-
-# ─────────────────────────────────────────
 # ENTRADA PRINCIPAL
 # ─────────────────────────────────────────
 
@@ -311,8 +257,6 @@ FONTES = [
     ("Gupy", buscar_gupy),
     ("Greenhouse", buscar_greenhouse),
     ("Amazon", buscar_amazon),
-    ("Microsoft", buscar_microsoft),
-    ("Mercado Livre", buscar_mercadolivre),
 ]
 
 

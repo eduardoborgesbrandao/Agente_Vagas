@@ -12,7 +12,7 @@ Searching for internships by hand is slow and inconsistent. Job boards show hund
 
 ```mermaid
 flowchart LR
-    A[Sources<br/>Gupy · Greenhouse · Amazon<br/>Microsoft · Mercado Livre] --> B[Normalize<br/>+ last-30h filter]
+    A[Sources<br/>Gupy · Greenhouse<br/>Amazon] --> B[Normalize<br/>+ last-30h filter]
     B --> C{Seen before?<br/>SQLite}
     C -- yes --> X[skip]
     C -- no --> D[Gemini scores 0–100<br/>JSON output]
@@ -22,9 +22,9 @@ flowchart LR
     A -. source failed .-> G[Telegram alert<br/>+ red run in Actions]
 ```
 
-1. **Collect.** Each source has its own fetcher and a pure parser that turns the response into a standard job record. Gupy, Greenhouse (11 companies), Amazon, Microsoft and Mercado Livre.
+1. **Collect.** Each source has its own fetcher and a pure parser that turns the response into a standard job record. Gupy, Greenhouse (11 companies) and Amazon.
 2. **Deduplicate.** Every job ever seen is stored in SQLite, so the same opening never triggers two alerts. The database is carried between runs with the GitHub Actions cache.
-3. **Score.** Gemini acts as a technical recruiter: it reads the job and my profile and returns `{"match_score", "tech_core", "motivo"}`. Hard rules in the system prompt (non-tech roles, wrong degree, wrong location) force a low score.
+3. **Score.** Gemini acts as a technical recruiter: it reads the job and my profile and returns `{"match_score", "tech_core", "motivo"}`. Hard rules in the system prompt (non-tech roles, wrong degree, wrong location) force a low score. Calls are spaced a few seconds apart to stay under the free-tier per-minute limit; a 429 or 5xx gets up to three retries with growing waits (honoring the `retryDelay` Gemini sends back). If the daily quota runs out, the remaining jobs are left out of the database so the next run picks them up.
 4. **Notify.** Jobs above the threshold go to a queue ordered by tech-first, then score, and up to 7 per day are sent to Telegram.
 
 ## Failing loudly
@@ -43,7 +43,6 @@ An earlier version caught every error and returned an empty list, so when Gupy c
 | Gupy | Job search page of `portal.gupy.io` (the results come embedded as JSON in `__NEXT_DATA__`) |
 | Greenhouse | Public Job Board API, one request per company |
 | Amazon | `amazon.jobs` search JSON |
-| Microsoft, Mercado Livre | Career sites' search JSON (`positions` list) |
 
 Only public, unauthenticated pages are read, once a day.
 
